@@ -1,8 +1,10 @@
 // Browser client for chat-to-assignment: user key goes straight to Google
 // (same privacy story as scanning), otherwise the shared proxy.
-import { getUserKey, useSettings } from '../store/settings'
+import { activeKey, activeModel } from '../store/settings'
 import { parseGeminiResponse } from './contract'
+import { assignWithAnthropicKey } from './anthropic'
 import {
+  assignPrompt,
   assignRequestBody,
   validateProposals,
   type AssignItem,
@@ -24,12 +26,14 @@ export async function chatAssign(
     current_shares: i.shares,
   }))
 
-  const key = getUserKey()
+  const byok = activeKey()
   let raw: RawAssign
-  if (key) {
-    const { model } = useSettings.getState()
+  if (byok?.provider === 'anthropic') {
+    raw = await assignWithAnthropicKey(assignPrompt(message, people, items), byok.key, activeModel())
+  } else if (byok) {
+    const model = activeModel()
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(byok.key)}`,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

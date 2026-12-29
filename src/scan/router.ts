@@ -1,9 +1,11 @@
 // PLAN.md §4.3 — the engine router. Fallback is automatic and silent; the flood
 // case retries ONCE with a live countdown before falling to Tesseract.
 import { toast } from 'sonner'
-import { getUserKey, useSettings } from '../store/settings'
+import { activeKey, activeModel, useSettings } from '../store/settings'
 import { preprocess } from './preprocess'
-import { ScanError, scanWithSharedKey, scanWithUserKey } from './gemini'
+import { scanWithSharedKey, scanWithUserKey } from './gemini'
+import { scanWithAnthropicKey } from './anthropic'
+import { ScanError, worthAsking, type ScanErrorReason } from './errors'
 import { scanWithTesseract } from './tesseract'
 import type { ScanResult } from '../lib/types'
 
@@ -11,7 +13,7 @@ export type ScanStatus =
   | { phase: 'preprocess' }
   | {
       phase: 'scanning'
-      engine: 'gemini-user' | 'gemini-shared' | 'tesseract'
+      engine: 'gemini-user' | 'anthropic-user' | 'gemini-shared' | 'tesseract'
       /** 0–1, only for tesseract (model download / recognition) */
       progress?: number
       step?: string
@@ -19,7 +21,7 @@ export type ScanStatus =
   | { phase: 'flood-wait'; secondsLeft: number }
 
 /** Asks the user whether to continue with on-device OCR; resolves false to abort. */
-export type ConfirmOcrFallback = (reason: 'quota' | 'auth') => Promise<boolean>
+export type ConfirmOcrFallback = (reason: 'quota' | 'auth' | 'cors') => Promise<boolean>
 
 export async function scanBill(
   file: File | Blob,
@@ -29,8 +31,8 @@ export async function scanBill(
   onStatus({ phase: 'preprocess' })
   const pre = await preprocess(file)
 
-  const { alwaysOnDevice, model } = useSettings.getState()
-  const userKey = getUserKey()
+  const { alwaysOnDevice } = useSettings.getState()
+  const byok = activeKey()
 
   // §4.2 — content-keyed cache: a re-scan of the same photo is free. But a
   // cached ON-DEVICE result must not satisfy a scan when the user has since
@@ -40,7 +42,7 @@ export async function scanBill(
   if (cached) {
     try {
       const r = JSON.parse(cached) as ScanResult
-      const upgradeAvailable = r.engine === 'tesseract' && !alwaysOnDevice && !!userKey
+      const upgradeAvailable = r.engine === 'tesseract' && !alwaysOnDevice && !!byok
       if (!upgradeAvailable) return r
     } catch {
       localStorage.removeItem(cacheKey)
@@ -70,20 +72,27 @@ export async function scanBill(
     )
   }
 
-  if (userKey) {
+  if (byok) {
+    const engine = byok.provider === 'anthropic' ? 'anthropic-user' : 'gemini-user'
     try {
-      onStatus({ phase: 'scanning', engine: 'gemini-user' })
-      return done(await scanWithUserKey(pre.base64, userKey, model))
+      onStatus({ phase: 'scanning', engine })
+      return done(
+        byok.provider === 'anthropic'
+          ? await scanWithAnthropicKey(pre.base64, byok.key, activeModel())
+          : await scanWithUserKey(pre.base64, byok.key, activeModel()),
+      )
     } catch (e) {
       // tier-1 failure → tier 3 (tier 2 would spend shared quota on a BYOK
       // user). Exhausted/broken keys ASK before the slower on-device scan;
       // transient failures (network, parse) still fall through silently.
       const msg = e instanceof Error ? e.message : String(e)
-      console.error('[splitty] Gemini (your key) failed, falling back to on-device:', e)
-      if (e instanceof ScanError && (e.reason === 'quota' || e.reason === 'auth') && confirmOcrFallback) {
-        if (!(await confirmOcrFallback(e.reason))) throw new ScanError('cancelled')
+      const label = byok.provider === 'anthropic' ? 'Anthropic' : 'Gemini'
+      console.error(`[splitty] ${label} (your key) failed, falling back to on-device:`, e)
+      const reason: ScanErrorReason | null = e instanceof ScanError ? e.reason : null
+      if (reason && worthAsking(reason) && confirmOcrFallback) {
+        if (!(await confirmOcrFallback(reason))) throw new ScanError('cancelled')
       } else {
-        toast.error(`Gemini scan failed — ${msg}. Scanning on-device instead.`, { duration: 10000 })
+        toast.error(`${label} scan failed — ${msg}. Scanning on-device instead.`, { duration: 10000 })
       }
       onStatus({ phase: 'scanning', engine: 'tesseract' })
       return done(

@@ -42,14 +42,13 @@ export const ASSIGN_RESPONSE_SCHEMA = {
   required: ['assignments'],
 } as const
 
-export function assignRequestBody(
+/** The instruction itself, provider-agnostic — both BYOK clients send this text. */
+export function assignPrompt(
   message: string,
   people: AssignPerson[],
   items: AssignItem[],
-  model?: string,
-) {
-  const supportsThinkingLevel = model ? /^gemini-([3-9]|\d{2,})/.test(model) : false
-  const prompt = `You assign restaurant bill items to people based on a short chat message.
+): string {
+  return `You assign restaurant bill items to people based on a short chat message.
 
 Context (JSON): ${JSON.stringify({ people, items })}
 
@@ -62,9 +61,17 @@ Rules:
 - Skip items the message doesn't talk about. If something is ambiguous, or names don't match anyone, say so briefly in "note" and skip that part. Never guess.
 
 User message: ${message}`
+}
 
+export function assignRequestBody(
+  message: string,
+  people: AssignPerson[],
+  items: AssignItem[],
+  model?: string,
+) {
+  const supportsThinkingLevel = model ? /^gemini-([3-9]|\d{2,})/.test(model) : false
   return {
-    contents: [{ parts: [{ text: prompt }] }],
+    contents: [{ parts: [{ text: assignPrompt(message, people, items) }] }],
     generationConfig: {
       responseMimeType: 'application/json',
       responseSchema: ASSIGN_RESPONSE_SCHEMA,
@@ -73,6 +80,39 @@ User message: ${message}`
     },
   }
 }
+
+/** JSON Schema form for Anthropic structured outputs — see ANTHROPIC_RESPONSE_SCHEMA. */
+export const ANTHROPIC_ASSIGN_SCHEMA = {
+  type: 'object',
+  properties: {
+    assignments: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          item_id: { type: 'string' },
+          shares: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                person_id: { type: 'string' },
+                units: { type: 'number' },
+              },
+              required: ['person_id', 'units'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['item_id', 'shares'],
+        additionalProperties: false,
+      },
+    },
+    note: { type: ['string', 'null'] },
+  },
+  required: ['assignments', 'note'],
+  additionalProperties: false,
+} as const
 
 export interface RawAssign {
   assignments?: { item_id: string; shares?: { person_id: string; units: number }[] }[]

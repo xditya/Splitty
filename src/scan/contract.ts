@@ -1,5 +1,5 @@
 // PLAN.md §5 — the extraction contract. Pure constants: imported by the browser
-// Gemini client AND by api/scan.ts (keep this file dependency-free).
+// Gemini and Anthropic clients AND by api/scan.ts (keep this file dependency-free).
 
 export const RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -118,3 +118,61 @@ export function parseGeminiResponse(json: unknown): RawExtraction {
   if (!text) throw new Error(`empty response (finishReason: ${candidate?.finishReason ?? 'none'})`)
   return JSON.parse(text) as RawExtraction
 }
+
+/**
+ * The same contract in standard JSON Schema, for Anthropic structured outputs
+ * (`output_config.format`). Not a dialect swap of RESPONSE_SCHEMA — the API
+ * rejects several things Gemini's dialect leans on:
+ *   - `nullable: true` is an OpenAPI keyword and 400s; a type list carries it
+ *     instead (`["string", "null"]`).
+ *   - every object needs `additionalProperties: false`.
+ *   - every property must be listed in `required`; a value the bill may not
+ *     carry allows null rather than going missing, which is what the docs
+ *     recommend to stop the model dropping it silently.
+ */
+export const ANTHROPIC_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    merchant: { type: ['string', 'null'] },
+    date: { type: ['string', 'null'] },
+    currency: { type: 'string' },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          qty: { type: 'integer' },
+          unit_price: { type: ['integer', 'null'] },
+          line_total: { type: 'integer' },
+          category: { type: 'string', enum: ['food', 'alcohol', 'other'] },
+          confidence: { type: 'string', enum: ['high', 'low'] },
+        },
+        required: ['name', 'qty', 'unit_price', 'line_total', 'category', 'confidence'],
+        additionalProperties: false,
+      },
+    },
+    charges: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          label: { type: 'string' },
+          amount: { type: 'integer' },
+          rate: { type: ['number', 'null'] },
+          kind: {
+            type: 'string',
+            enum: ['gst', 'vat', 'service', 'tip', 'packaging', 'delivery', 'discount', 'rounding', 'other'],
+          },
+          applies_to: { type: 'string', enum: ['food', 'alcohol', 'all'] },
+        },
+        required: ['label', 'amount', 'rate', 'kind', 'applies_to'],
+        additionalProperties: false,
+      },
+    },
+    subtotal: { type: ['integer', 'null'] },
+    total: { type: ['integer', 'null'] },
+  },
+  required: ['merchant', 'date', 'currency', 'items', 'charges', 'subtotal', 'total'],
+  additionalProperties: false,
+} as const

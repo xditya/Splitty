@@ -43,7 +43,7 @@ export interface Charge {
   custom?: Record<string, Paise>
 }
 
-export type EngineTag = 'gemini-user' | 'gemini-shared' | 'tesseract' | 'manual'
+export type EngineTag = 'gemini-user' | 'anthropic-user' | 'gemini-shared' | 'tesseract' | 'manual'
 
 export interface Bill {
   id: string

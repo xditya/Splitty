@@ -18,9 +18,10 @@ actions in a sticky aside:
 
 ## Why it's different
 
-It never dead-ends. Scanning tries your own Gemini key first (straight from the browser to
-Google), then a shared free-tier proxy, then on-device OCR with tesseract.js WASM. If all three
-are down you can still type the bill in by hand.
+It never dead-ends. Scanning tries your own API key first — Gemini or Anthropic, your pick,
+sent straight from the browser to them and never through us — then a shared free-tier proxy,
+then on-device OCR with tesseract.js WASM. If all three are down you can still type the bill in
+by hand.
 
 Assignment is the part competitors get wrong, so most of the work went there. The header answers
 "how far am I" without being asked: a progress bar, the money nobody has claimed yet, and every
@@ -44,7 +45,8 @@ is scoped to the people who drank, and the service charge carries a note that it
 (CCPA guidelines, 2022) next to a one-tap remove button.
 
 Privacy claims here are literal, not aspirational. The server stores nothing except a shared
-split with a 30-day TTL. No images, no API keys, no UPI IDs. Payment details travel in URL
+split with a 30-day TTL. No images, no API keys, no UPI IDs. A key you bring lives in your
+browser and talks to its own vendor directly. Payment details travel in URL
 fragments, which never leave the browser, and an "always on-device" toggle keeps photos on your
 phone entirely.
 
@@ -71,8 +73,8 @@ phone entirely.
 ## Stack
 
 React + Vite + TypeScript · Tailwind v4 · zustand · motion · vaul · sonner · NumberFlow ·
-lucide-react · input-otp · react-qr-code · lz-string · tesseract.js · Vercel serverless (Edge) +
-Upstash Redis.
+lucide-react · input-otp · react-qr-code · lz-string · tesseract.js · `@anthropic-ai/sdk`
+(lazy-loaded, BYOK only) · Vercel serverless (Edge) + Upstash Redis.
 
 ## Getting started
 
@@ -107,7 +109,7 @@ scanning and chat with rate limiting, plus code-based shares.
 
 ```
 src/lib/        split engine (allocate, computeSplit), money, UPI links, unit + settle helpers
-src/scan/       preprocess → engine router → gemini / tesseract + geometric layout parser
+src/scan/       preprocess → engine router → gemini / anthropic / tesseract + layout parser
 src/store/      zustand stores (bill, settings, history)
 src/screens/    Home · People · Items · Assign · Charges · Summary · Settings · Join · Shared
 src/share/      lz-string codec, PNG/text export

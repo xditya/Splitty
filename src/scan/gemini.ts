@@ -1,20 +1,11 @@
 // PLAN.md §4.3 tier 1 (user key, direct from browser — image never touches our
 // infra) and the shared-tier client for tier 2. §11 — validate keys, clear on 401.
 import { geminiRequestBody, parseGeminiResponse, type RawExtraction } from './contract'
-import { clearUserKey } from '../store/settings'
+import { clearKey } from '../store/settings'
+import { ScanError } from './errors'
 import type { EngineTag, ScanResult } from '../lib/types'
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
-
-export class ScanError extends Error {
-  constructor(
-    public reason: 'flood' | 'quota' | 'auth' | 'network' | 'parse' | 'cancelled',
-    public retryAfter?: number,
-    detail?: string,
-  ) {
-    super(detail ? `${reason}: ${detail}` : reason)
-  }
-}
 
 /** Pull Google's human-readable error message out of an error response. */
 async function errorDetail(res: Response): Promise<string> {
@@ -77,7 +68,7 @@ export async function scanWithUserKey(base64: string, key: string, model: string
     )
   }
   if (res.status === 401 || res.status === 403) {
-    if (res.status === 401) clearUserKey() // §11 — auto-clear on 401
+    if (res.status === 401) clearKey('gemini') // §11 — auto-clear on 401
     throw new ScanError('auth', undefined, await errorDetail(res))
   }
   if (res.status === 429) throw new ScanError('quota', undefined, await errorDetail(res))

@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@number-flow/react": "^0.5.5",
     "@vercel/analytics": "^2.0.1",
     "@vercel/kv": "^3.0.0",

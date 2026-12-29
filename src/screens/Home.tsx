@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useBill } from "../store/bill";
-import { getUserKey, useSettings } from "../store/settings";
+import { activeKey, useSettings } from "../store/settings";
 import { scanBill, type ScanStatus } from "../scan/router";
-import { ScanError } from "../scan/gemini";
+import { ScanError } from "../scan/errors";
 import { Popover } from "../components/Popover";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { Button } from "../components/Button";
@@ -142,7 +142,7 @@ export function HomeScreen() {
     alwaysOnDevice,
     setAlwaysOnDevice,
   } = useSettings();
-  const hasUserKey = !!getUserKey();
+  const hasUserKey = !!activeKey();
   const navigate = useNavigate();
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -171,7 +171,7 @@ export function HomeScreen() {
 
   // Exhausted/broken AI keys ask before the slower on-device scan (§4.3
   // exception): hide the busy overlay, put the choice in a sticky toast.
-  const confirmOcrFallback = (reason: "quota" | "auth") =>
+  const confirmOcrFallback = (reason: "quota" | "auth" | "cors") =>
     new Promise<boolean>((resolve) => {
       setStatus(null);
       let settled = false;
@@ -184,7 +184,9 @@ export function HomeScreen() {
       toast(
         reason === "auth"
           ? "Your API key stopped working."
-          : "The AI scan quota is used up right now.",
+          : reason === "cors"
+            ? "Your key works, but its organization blocks requests sent from a browser."
+            : "The AI scan quota is used up right now.",
         {
           description: "Read the bill on this phone instead? A bit slower and less accurate.",
           duration: Infinity,

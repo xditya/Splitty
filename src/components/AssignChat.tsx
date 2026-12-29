@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useBill } from '../store/bill'
-import { getUserKey } from '../store/settings'
+import { activeKey } from '../store/settings'
 import { chatAssign } from '../scan/assignChat'
 import type { AssignProposal } from '../scan/assignContract'
 import { unitsLabel } from '../lib/units'
@@ -23,7 +23,7 @@ export function AssignChat({ open, onOpenChange }: { open: boolean; onOpenChange
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<{ proposals: AssignProposal[]; note: string | null } | null>(null)
-  const hasKey = !!getUserKey()
+  const hasKey = !!activeKey()
 
   const close = () => {
     setResult(null)
